@@ -17,6 +17,7 @@ impl Linear {
     fn load(tensors: &SafeTensors, prefix: &str) -> Self {
         let weight = load_arr2(tensors, &format!("{}.weight", prefix));
         let bias = load_arr1(tensors, &format!("{}.bias", prefix));
+        assert_eq!(bias.len(), weight.ncols());
         Self { weight, bias }
     }
 }
@@ -29,8 +30,8 @@ struct LayerNorm {
 
 impl LayerNorm {
     fn load(tensors: &SafeTensors, prefix: &str) -> Self {
-        let weight = load_arr1(tensors, &format!("{}.weight", prefix));
-        let bias = load_arr1(tensors, &format!("{}.bias", prefix));
+        let weight = load_arr1(tensors, &format!("{prefix}.weight"));
+        let bias = load_arr1(tensors, &format!("{prefix}.bias"));
         Self { weight, bias }
     }
 }
@@ -43,8 +44,8 @@ struct Attention {
 
 impl Attention {
     fn load(tensors: &SafeTensors, prefix: &str) -> Self {
-        let c_attn = Linear::load(tensors, &format!("{}.attn.c_attn", prefix));
-        let c_proj = Linear::load(tensors, &format!("{}.attn.c_proj", prefix));
+        let c_attn = Linear::load(tensors, &format!("{prefix}.c_attn"));
+        let c_proj = Linear::load(tensors, &format!("{prefix}.c_proj"));
         Self { c_attn, c_proj }
     }
 }
@@ -57,8 +58,8 @@ struct Mlp {
 
 impl Mlp {
     fn load(tensors: &SafeTensors, prefix: &str) -> Self {
-        let c_fc = Linear::load(tensors, &format!("{}.mlp.c_fc", prefix));
-        let c_proj = Linear::load(tensors, &format!("{}.mlp.c_proj", prefix));
+        let c_fc = Linear::load(tensors, &format!("{prefix}.c_fc"));
+        let c_proj = Linear::load(tensors, &format!("{prefix}.c_proj"));
         Self { c_fc, c_proj }
     }
 }
@@ -66,21 +67,21 @@ impl Mlp {
 #[derive(Debug)]
 struct Block {
     ln_1: LayerNorm,
-    ln_2: LayerNorm,
     attn: Attention,
+    ln_2: LayerNorm,
     mlp: Mlp,
 }
 
 impl Block {
     fn load(tensors: &SafeTensors, prefix: &str) -> Self {
-        let ln_1 = LayerNorm::load(tensors, &format!("{}.ln_1", prefix));
-        let ln_2 = LayerNorm::load(tensors, &format!("{}.ln_2", prefix));
-        let attn = Attention::load(tensors, prefix);
-        let mlp = Mlp::load(tensors, prefix);
+        let ln_1 = LayerNorm::load(tensors, &format!("{prefix}.ln_1"));
+        let ln_2 = LayerNorm::load(tensors, &format!("{prefix}.ln_2"));
+        let attn = Attention::load(tensors, &format!("{prefix}.attn"));
+        let mlp = Mlp::load(tensors, &format!("{prefix}.mlp"));
         Self {
             ln_1,
-            ln_2,
             attn,
+            ln_2,
             mlp,
         }
     }
@@ -120,29 +121,31 @@ fn load_bytes_shape(tensor: TensorView<'_>) -> (Vec<f32>, Vec<usize>) {
         .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
         .collect::<Vec<f32>>();
 
-    return (vec_f32, tensor.shape().into());
+    (vec_f32, tensor.shape().into())
 }
 
 fn load_arr1(tensors: &SafeTensors, name: &str) -> Array1<f32> {
-    let tensor = tensors.tensor(name).unwrap();
+    let tensor = tensors
+        .tensor(name)
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
 
     let (vec_f32, shape) = load_bytes_shape(tensor);
 
     assert_eq!(shape.len(), 1);
 
-    let arr = Array::from_vec(vec_f32);
-    return arr;
+    Array::from_vec(vec_f32)
 }
 
 fn load_arr2(tensors: &SafeTensors, name: &str) -> Array2<f32> {
-    let tensor = tensors.tensor(name).unwrap();
+    let tensor = tensors
+        .tensor(name)
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
 
     let (vec_f32, shape) = load_bytes_shape(tensor);
 
     assert_eq!(shape.len(), 2);
 
-    let arr = Array::from_shape_vec((shape[0], shape[1]), vec_f32).unwrap();
-    return arr;
+    Array::from_shape_vec((shape[0], shape[1]), vec_f32).unwrap()
 }
 
 fn main() {
