@@ -6,25 +6,66 @@ use safetensors::{
 };
 use std::fs::File;
 
+/// GPT-2's "Conv1D": a linear layer with weight stored [in, out], so y = x·W + b
+#[derive(Debug)]
+struct Linear {
+    weight: Array2<f32>, // [in, out]
+    bias: Array1<f32>,   // [out]
+}
+
+#[derive(Debug)]
+struct LayerNorm {
+    weight: Array1<f32>, // [768] (aka gamma)
+    bias: Array1<f32>,   // [768] (aka beta)
+}
+
+impl LayerNorm {
+    fn load(tensors: &SafeTensors, prefix: &str) -> Self {
+        let weight = load_arr1(tensors, &format!("{}.weight", prefix));
+        let bias = load_arr1(tensors, &format!("{}.bias", prefix));
+        Self { weight, bias }
+    }
+}
+
+#[derive(Debug)]
+struct Attention {
+    c_attn: Linear, // 768 -> 2304 (Q, K, V fused)
+    c_proj: Linear, // 768 -> 768
+}
+
+#[derive(Debug)]
+struct Mlp {
+    c_fc: Linear,   // 768 -> 3072
+    c_proj: Linear, // 3072 -> 768
+}
+
+#[derive(Debug)]
+struct Block {
+    ln_1: LayerNorm,
+    attn: Attention,
+    ln_2: LayerNorm,
+    mlp: Mlp,
+}
+
 #[derive(Debug)]
 struct Gpt2 {
     wte: Array2<f32>,
     wpe: Array2<f32>,
-    ln_f_bias: Array1<f32>,
-    ln_f_weight: Array1<f32>,
+    blocks: Vec<Block>,
+    ln_f: LayerNorm,
 }
 
 impl Gpt2 {
     fn new(tensors: &SafeTensors) -> Self {
         let wte = load_arr2(tensors, "wte.weight");
         let wpe = load_arr2(tensors, "wpe.weight");
-        let ln_f_bias = load_arr1(tensors, "ln_f.bias");
-        let ln_f_weight = load_arr1(tensors, "ln_f.weight");
+        let ln_f = LayerNorm::load(tensors, "ln_f");
+        let blocks = vec![];
         Self {
             wte,
             wpe,
-            ln_f_bias,
-            ln_f_weight,
+            blocks,
+            ln_f,
         }
     }
 }
