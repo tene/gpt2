@@ -7,8 +7,7 @@ fn main() {
     let file = File::open(filename).unwrap();
     let buffer = unsafe { MmapOptions::new().map(&file).unwrap() };
     let tensors = SafeTensors::deserialize(&buffer).unwrap();
-    let names = tensors.names();
-    for name in names {
-        println!("{}", name);
+    for (name, tensor) in tensors.iter() {
+        println!("{}\n  {:?}\t{:?}", name, tensor.dtype(), tensor.shape());
     }
 }
