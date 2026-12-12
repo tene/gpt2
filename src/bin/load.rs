@@ -13,6 +13,14 @@ struct Linear {
     bias: Array1<f32>,   // [out]
 }
 
+impl Linear {
+    fn load(tensors: &SafeTensors, prefix: &str) -> Self {
+        let weight = load_arr2(tensors, &format!("{}.weight", prefix));
+        let bias = load_arr1(tensors, &format!("{}.bias", prefix));
+        Self { weight, bias }
+    }
+}
+
 #[derive(Debug)]
 struct LayerNorm {
     weight: Array1<f32>, // [768] (aka gamma)
@@ -33,18 +41,49 @@ struct Attention {
     c_proj: Linear, // 768 -> 768
 }
 
+impl Attention {
+    fn load(tensors: &SafeTensors, prefix: &str) -> Self {
+        let c_attn = Linear::load(tensors, &format!("{}.attn.c_attn", prefix));
+        let c_proj = Linear::load(tensors, &format!("{}.attn.c_proj", prefix));
+        Self { c_attn, c_proj }
+    }
+}
+
 #[derive(Debug)]
 struct Mlp {
     c_fc: Linear,   // 768 -> 3072
     c_proj: Linear, // 3072 -> 768
 }
 
+impl Mlp {
+    fn load(tensors: &SafeTensors, prefix: &str) -> Self {
+        let c_fc = Linear::load(tensors, &format!("{}.mlp.c_fc", prefix));
+        let c_proj = Linear::load(tensors, &format!("{}.mlp.c_proj", prefix));
+        Self { c_fc, c_proj }
+    }
+}
+
 #[derive(Debug)]
 struct Block {
     ln_1: LayerNorm,
-    attn: Attention,
     ln_2: LayerNorm,
+    attn: Attention,
     mlp: Mlp,
+}
+
+impl Block {
+    fn load(tensors: &SafeTensors, prefix: &str) -> Self {
+        let ln_1 = LayerNorm::load(tensors, &format!("{}.ln_1", prefix));
+        let ln_2 = LayerNorm::load(tensors, &format!("{}.ln_2", prefix));
+        let attn = Attention::load(tensors, prefix);
+        let mlp = Mlp::load(tensors, prefix);
+        Self {
+            ln_1,
+            ln_2,
+            attn,
+            mlp,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -60,7 +99,9 @@ impl Gpt2 {
         let wte = load_arr2(tensors, "wte.weight");
         let wpe = load_arr2(tensors, "wpe.weight");
         let ln_f = LayerNorm::load(tensors, "ln_f");
-        let blocks = vec![];
+        let blocks: Vec<Block> = (0..12)
+            .map(|i| Block::load(tensors, &format!("h.{}", i)))
+            .collect();
         Self {
             wte,
             wpe,
