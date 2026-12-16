@@ -1,3 +1,5 @@
+pub mod tokenizer;
+
 use ndarray::{Array, Array1, Array2};
 use safetensors::{
     SafeTensors,

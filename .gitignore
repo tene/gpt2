@@ -1,3 +1,4 @@
 /target
 model.safetensors
 config.json
+tokenizer.json
