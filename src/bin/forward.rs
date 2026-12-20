@@ -1,7 +1,10 @@
 use gpt2::Gpt2;
 use memmap2::MmapOptions;
 use safetensors::SafeTensors;
-use std::fs::File;
+use std::{
+    fs::File,
+    io::{Write, stdout},
+};
 
 fn main() {
     let filename = "model.safetensors";
@@ -17,9 +20,8 @@ fn main() {
     print!("{input}");
     loop {
         let next = gpt2.sample(&input);
-        // print!("{next}");
+        print!("{next}");
+        stdout().flush().unwrap();
         input.push_str(&next);
-        println!("{:?}", next);
-        println!("{input}");
     }
 }
