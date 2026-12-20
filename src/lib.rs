@@ -1,4 +1,6 @@
 pub mod tokenizer;
+use std::f32::consts::FRAC_2_PI;
+
 use tokenizer::Tokenizer;
 
 use ndarray::{Array, Array1, Array2, Axis, s};
@@ -127,8 +129,21 @@ impl Mlp {
         let c_proj = Linear::load(tensors, &format!("{prefix}.c_proj"));
         Self { c_fc, c_proj }
     }
+    // given m = LN₂(x):
+    // h = GELU(m·c_fc + b), which is T×3072.
+    // Then output h·mlp.c_proj + b, which is back to T×768.
+    // GELU is the tanh form:
+    // GELU(z) = 0.5·z·(1 + tanh(√(2/π)·(z + 0.044715·z³))).
     pub fn forward(&self, x: &Array2<f32>) -> Array2<f32> {
-        todo!()
+        fn gelu(z: &Array2<f32>) -> Array2<f32> {
+            let sqrt_2_over_pi = FRAC_2_PI.sqrt();
+            z.mapv(|v| {
+                let inner = sqrt_2_over_pi * (v + 0.044715 * v.powi(3));
+                0.5 * v * (1.0 + inner.tanh())
+            })
+        }
+        let h = gelu(&self.c_fc.forward(x));
+        self.c_proj.forward(&h)
     }
 }
 
