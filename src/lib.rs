@@ -92,18 +92,26 @@ impl Attention {
             .axis_chunks_iter(Axis(1), 64)
             .map(|x| x.into_owned())
             .collect();
-        for i in 0..(q.len()) {
-            let (qh, kh, vh) = (&q[i], &k[i], &v[i]);
-            //println!("{:?}\n{:?}", qh, kh.t());
+        let mut per_head: Vec<Array2<f32>> = Vec::new();
+        for h in 0..(q.len()) {
+            let (qh, kh, vh) = (&q[h], &k[h], &v[h]);
             let mut s = qh.dot(&kh.t()) / (64.0f32).sqrt();
             for ((i, j), item) in s.indexed_iter_mut() {
                 if j > i {
                     *item = f32::NEG_INFINITY;
                 }
             }
-            println!("{:?}", s);
+            let max = s
+                .map_axis(Axis(1), |row| row.fold(f32::NEG_INFINITY, |a, &b| a.max(b)))
+                .insert_axis(Axis(1));
+            let exp = (s - &max).mapv(f32::exp);
+            let sum = exp.sum_axis(Axis(1)).insert_axis(Axis(1));
+            let softmax = exp / &sum;
+            per_head.push(softmax.dot(vh));
         }
-        todo!()
+        let head_views: Vec<_> = per_head.iter().map(|x| x.view()).collect();
+        let all_heads = ndarray::concatenate(Axis(1), &head_views).unwrap();
+        self.c_proj.forward(&all_heads)
     }
 }
 
