@@ -34,6 +34,17 @@ impl LayerNorm {
         let bias = load_arr1(tensors, &format!("{prefix}.bias"));
         Self { weight, bias }
     }
+
+    // LN(x) = g ⊙ (x − μ)/√(σ² + 1e-5) + b,
+    pub fn forward(&self, x: &Array1<f32>) -> Array1<f32> {
+        let mean = x.mean().unwrap();
+        let variance = x.var(0.0);
+        let epsilon = 1e-5;
+        let x = (x - mean) / (variance + epsilon).sqrt();
+        let x = &self.weight * x;
+        let x = x + &self.bias;
+        x
+    }
 }
 
 #[derive(Debug)]
@@ -48,6 +59,9 @@ impl Attention {
         let c_proj = Linear::load(tensors, &format!("{prefix}.c_proj"));
         Self { c_attn, c_proj }
     }
+    pub fn forward(&self, x: &Array1<f32>) -> Array1<f32> {
+        todo!()
+    }
 }
 
 #[derive(Debug)]
@@ -61,6 +75,9 @@ impl Mlp {
         let c_fc = Linear::load(tensors, &format!("{prefix}.c_fc"));
         let c_proj = Linear::load(tensors, &format!("{prefix}.c_proj"));
         Self { c_fc, c_proj }
+    }
+    pub fn forward(&self, x: &Array1<f32>) -> Array1<f32> {
+        todo!()
     }
 }
 
@@ -84,6 +101,16 @@ impl Block {
             ln_2,
             mlp,
         }
+    }
+
+    // x ← x + Attn(LN₁(x))
+    // x ← x + MLP(LN₂(x))
+    pub fn forward(&self, x: Array1<f32>) -> Array1<f32> {
+        let x1 = self.ln_1.forward(&x);
+        let x = x + self.attn.forward(&x1);
+        let x2 = self.ln_2.forward(&x);
+        let x = x + self.mlp.forward(&x2);
+        x
     }
 }
 
