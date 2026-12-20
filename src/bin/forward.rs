@@ -1,6 +1,5 @@
 use gpt2::Gpt2;
 use memmap2::MmapOptions;
-use ndarray::{Axis, s};
 use safetensors::SafeTensors;
 use std::fs::File;
 

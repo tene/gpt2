@@ -92,6 +92,17 @@ impl Attention {
             .axis_chunks_iter(Axis(1), 64)
             .map(|x| x.into_owned())
             .collect();
+        for i in 0..(q.len()) {
+            let (qh, kh, vh) = (&q[i], &k[i], &v[i]);
+            //println!("{:?}\n{:?}", qh, kh.t());
+            let mut s = qh.dot(&kh.t()) / (64.0f32).sqrt();
+            for ((i, j), item) in s.indexed_iter_mut() {
+                if j > i {
+                    *item = f32::NEG_INFINITY;
+                }
+            }
+            println!("{:?}", s);
+        }
         todo!()
     }
 }
