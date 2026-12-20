@@ -9,6 +9,15 @@ use safetensors::{
     tensor::{Dtype, TensorView},
 };
 
+fn softmax(s: &Array2<f32>) -> Array2<f32> {
+    let max = s
+        .map_axis(Axis(1), |row| row.fold(f32::NEG_INFINITY, |a, &b| a.max(b)))
+        .insert_axis(Axis(1));
+    let exp = (s - &max).mapv(f32::exp);
+    let sum = exp.sum_axis(Axis(1)).insert_axis(Axis(1));
+    exp / &sum
+}
+
 /// GPT-2's "Conv1D": a linear layer with weight stored [in, out], so y = x·W + b
 #[derive(Debug)]
 pub struct Linear {
@@ -103,13 +112,8 @@ impl Attention {
                     *item = f32::NEG_INFINITY;
                 }
             }
-            let max = s
-                .map_axis(Axis(1), |row| row.fold(f32::NEG_INFINITY, |a, &b| a.max(b)))
-                .insert_axis(Axis(1));
-            let exp = (s - &max).mapv(f32::exp);
-            let sum = exp.sum_axis(Axis(1)).insert_axis(Axis(1));
-            let softmax = exp / &sum;
-            per_head.push(softmax.dot(vh));
+            let softmaxed = softmax(&s);
+            per_head.push(softmaxed.dot(vh));
         }
         let head_views: Vec<_> = per_head.iter().map(|x| x.view()).collect();
         let all_heads = ndarray::concatenate(Axis(1), &head_views).unwrap();
@@ -203,7 +207,7 @@ impl Gpt2 {
             ln_f,
         }
     }
-    pub fn sample(&self, input: &str) -> Array1<f32> {
+    pub fn sample(&self, input: &str) -> String {
         let tokenizer = Tokenizer::from_file("tokenizer.json");
         let ids: Vec<usize> = tokenizer
             .encode(input)
@@ -214,6 +218,12 @@ impl Gpt2 {
         for block in self.blocks.iter() {
             x = block.forward(&x);
         }
+        // x ← LN_f(x), then logits = x·wteᵀ.
+        let x = self.ln_f.forward(&x);
+        let logits = x.dot(&self.wte.t());
+        // The weights are tied, so the token embedding matrix is reused in reverse, and logits is T×50257.
+        // Row t scores every possible next token after position t.
+        // To generate text, take the last row, pick the largest value (or sample from its softmax), append that token, and run again.
         todo!()
     }
 }
