@@ -10,7 +10,16 @@ fn main() {
     let tensors = SafeTensors::deserialize(&buffer).unwrap();
 
     let gpt2 = Gpt2::new(&tensors);
-    let x = gpt2.sample("Hello World");
+    let mut input = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "Hello world!\n".to_string());
 
-    println!("{:?}", x)
+    print!("{input}");
+    loop {
+        let next = gpt2.sample(&input);
+        // print!("{next}");
+        input.push_str(&next);
+        println!("{:?}", next);
+        println!("{input}");
+    }
 }

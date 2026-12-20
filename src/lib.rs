@@ -224,7 +224,24 @@ impl Gpt2 {
         // The weights are tied, so the token embedding matrix is reused in reverse, and logits is T×50257.
         // Row t scores every possible next token after position t.
         // To generate text, take the last row, pick the largest value (or sample from its softmax), append that token, and run again.
-        todo!()
+
+        // Keep only the last row (1×50257): the scores for the token after the whole input.
+        let last = logits.slice(s![-1.., ..]).to_owned();
+        // Reuse softmax: it subtracts the row max before exp, so nothing overflows.
+        let probs = softmax(&last);
+        // Inverse-CDF sampling: draw r in [0, 1) and walk the running total of
+        // probabilities until it passes r. Token i is picked with probability probs[i].
+        let r: f32 = rand::random();
+        let mut cumulative = 0.0;
+        let mut next = probs.len() - 1; // if f32 rounding leaves the total just under r
+        for (i, &p) in probs.iter().enumerate() {
+            cumulative += p;
+            if r < cumulative {
+                next = i;
+                break;
+            }
+        }
+        tokenizer.decode(&[next as u32])
     }
 }
 
