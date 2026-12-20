@@ -1,4 +1,4 @@
-use gpt2::{Gpt2, tokenizer::Tokenizer};
+use gpt2::Gpt2;
 use memmap2::MmapOptions;
 use ndarray::{Axis, s};
 use safetensors::SafeTensors;
@@ -11,14 +11,7 @@ fn main() {
     let tensors = SafeTensors::deserialize(&buffer).unwrap();
 
     let gpt2 = Gpt2::new(&tensors);
-    let tokenizer = Tokenizer::from_file("tokenizer.json");
-    let input = "Hello World";
-    let ids: Vec<usize> = tokenizer
-        .encode(input)
-        .iter()
-        .map(|&t| t as usize)
-        .collect();
-    let x = gpt2.wte.select(Axis(0), &ids) + &gpt2.wpe.slice(s![..ids.len(), ..]);
+    let x = gpt2.sample("Hello World");
 
     println!("{:?}", x)
 }

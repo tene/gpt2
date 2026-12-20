@@ -1,6 +1,7 @@
 pub mod tokenizer;
+use tokenizer::Tokenizer;
 
-use ndarray::{Array, Array1, Array2};
+use ndarray::{Array, Array1, Array2, Axis, s};
 use safetensors::{
     SafeTensors,
     tensor::{Dtype, TensorView},
@@ -20,6 +21,9 @@ impl Linear {
         assert_eq!(bias.len(), weight.ncols());
         Self { weight, bias }
     }
+    pub fn forward(&self, x: &Array2<f32>) -> Array2<f32> {
+        x.dot(&self.weight) + &self.bias
+    }
 }
 
 #[derive(Debug)]
@@ -36,9 +40,9 @@ impl LayerNorm {
     }
 
     // LN(x) = g ⊙ (x − μ)/√(σ² + 1e-5) + b,
-    pub fn forward(&self, x: &Array1<f32>) -> Array1<f32> {
-        let mean = x.mean().unwrap();
-        let variance = x.var(0.0);
+    pub fn forward(&self, x: &Array2<f32>) -> Array2<f32> {
+        let mean = x.mean_axis(Axis(1)).unwrap().insert_axis(Axis(1));
+        let variance = x.var_axis(Axis(1), 0.0).insert_axis(Axis(1));
         let epsilon = 1e-5;
         let x = (x - mean) / (variance + epsilon).sqrt();
         let x = &self.weight * x;
@@ -59,7 +63,16 @@ impl Attention {
         let c_proj = Linear::load(tensors, &format!("{prefix}.c_proj"));
         Self { c_attn, c_proj }
     }
-    pub fn forward(&self, x: &Array1<f32>) -> Array1<f32> {
+    /*
+    [Q K V] = a·c_attn.weight + c_attn.bias. The result is T×2304, and you split its columns into three T×768 pieces.
+    Split each of Q, K and V into 12 heads, using columns 64h through 64h+63 for head h. For each head:
+    • Scores S = Q_h K_hᵀ / √64, which is T×T. S[i][j] says how much token i cares about token j.
+    • Causal mask: set S[i][j] = −∞ wherever j > i, so a token can't see the future.
+    • Turn each row into weights with softmax: softmax(s)_j = e^(s_j − max s) / Σ_k e^(s_k − max s).
+    • Output for this head: softmax(S)·V_h, which is T×64.
+    Concatenate the 12 head outputs back into T×768, then apply c_proj (a Linear).
+     */
+    pub fn forward(&self, x: &Array2<f32>) -> Array2<f32> {
         todo!()
     }
 }
@@ -76,7 +89,7 @@ impl Mlp {
         let c_proj = Linear::load(tensors, &format!("{prefix}.c_proj"));
         Self { c_fc, c_proj }
     }
-    pub fn forward(&self, x: &Array1<f32>) -> Array1<f32> {
+    pub fn forward(&self, x: &Array2<f32>) -> Array2<f32> {
         todo!()
     }
 }
@@ -105,8 +118,8 @@ impl Block {
 
     // x ← x + Attn(LN₁(x))
     // x ← x + MLP(LN₂(x))
-    pub fn forward(&self, x: Array1<f32>) -> Array1<f32> {
-        let x1 = self.ln_1.forward(&x);
+    pub fn forward(&self, x: &Array2<f32>) -> Array2<f32> {
+        let x1 = self.ln_1.forward(x);
         let x = x + self.attn.forward(&x1);
         let x2 = self.ln_2.forward(&x);
         let x = x + self.mlp.forward(&x2);
@@ -136,6 +149,19 @@ impl Gpt2 {
             blocks,
             ln_f,
         }
+    }
+    pub fn sample(&self, input: &str) -> Array1<f32> {
+        let tokenizer = Tokenizer::from_file("tokenizer.json");
+        let ids: Vec<usize> = tokenizer
+            .encode(input)
+            .iter()
+            .map(|&t| t as usize)
+            .collect();
+        let mut x = self.wte.select(Axis(0), &ids) + &self.wpe.slice(s![..ids.len(), ..]);
+        for block in self.blocks.iter() {
+            x = block.forward(&x);
+        }
+        todo!()
     }
 }
 
