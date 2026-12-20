@@ -73,6 +73,25 @@ impl Attention {
     Concatenate the 12 head outputs back into T×768, then apply c_proj (a Linear).
      */
     pub fn forward(&self, x: &Array2<f32>) -> Array2<f32> {
+        let qkv = self.c_attn.forward(x);
+        let qkv: Vec<Array2<f32>> = qkv
+            .axis_chunks_iter(Axis(1), 768)
+            .map(|x| x.into_owned())
+            .collect();
+        assert_eq!(qkv.len(), 3);
+        let [q, k, v] = qkv.try_into().unwrap();
+        let q: Vec<Array2<f32>> = q
+            .axis_chunks_iter(Axis(1), 64)
+            .map(|x| x.into_owned())
+            .collect();
+        let k: Vec<Array2<f32>> = k
+            .axis_chunks_iter(Axis(1), 64)
+            .map(|x| x.into_owned())
+            .collect();
+        let v: Vec<Array2<f32>> = v
+            .axis_chunks_iter(Axis(1), 64)
+            .map(|x| x.into_owned())
+            .collect();
         todo!()
     }
 }
